@@ -1,0 +1,32 @@
+src-tauri/permissions/desktop.toml
+  s_610857df35ea9c::t_526a1e2b05b496 1-5
+src-tauri/src/lib.rs
+  s_610857df35ea9c::t_d3105224ead138 147,154-155
+  s_610857df35ea9c::t_c578e6adc2a78f 176-177
+  s_610857df35ea9c::t_dc2c3951f50150 994-1011
+  s_610857df35ea9c::t_dd6f3dfdda43a9 1026-1027
+src-tauri/capabilities/default.json
+  s_610857df35ea9c::t_279609e9f92516 27
+package.json
+  s_610857df35ea9c::t_6778e27e718692 4
+src-tauri/Cargo.toml
+  s_610857df35ea9c::t_d19b8460143079 3
+src-tauri/tauri.conf.json
+  s_610857df35ea9c::t_d778b73d9a2d03 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60088be0433613509896b4c9c5a5115d0eaceb20",
+  "prompts": {},
+  "sessions": {
+    "s_610857df35ea9c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f522edaa-fb3c-467c-b835-c0af2c01568f",
+        "model": "deepseek-v4-flash"
+      },
+      "human_author": "qiuchaoyun <qiuchaoyun@yaxon.com>"
+    }
+  }
+}
