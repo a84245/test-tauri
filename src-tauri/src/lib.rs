@@ -142,9 +142,9 @@ fn create_pet_window(app: &tauri::AppHandle, frontend_url: &str) -> Option<Webvi
     };
     let builder = tauri::WebviewWindowBuilder::new(app, "pet", WebviewUrl::External(parsed))
         .title("AI小麦")
-        // 尺寸跟页面里的 PET_SIZE 对齐；先隐藏，等前端首屏样式就绪后自己 show()，
-        // 避免 WebView 还没上样式时闪一下白底
-        .inner_size(214.0, 160.0)
+        // 尺寸跟页面里的 PET_SIZE 对齐（178×136，猫本体 118×88）；先隐藏，
+        // 等前端首屏样式就绪后自己 show()，避免 WebView 还没上样式时闪一下白底
+        .inner_size(178.0, 136.0)
         .resizable(false)
         .decorations(false)
         .always_on_top(true)
@@ -1272,8 +1272,11 @@ pub fn run() {
             // 直接 show() 就能秒出。
             let _ = ensure_notify_popup(app.handle());
 
-            // 桌宠（AI小麦）：独立透明置顶小窗，主窗口最小化也在；关掉它不影响主程序
-            let _ = create_pet_window(app.handle(), &frontend_url);
+            // 桌宠（AI小麦）：默认不自动弹出（托盘菜单「显示/隐藏桌宠」可随时叫出来）。
+            // 需要开机就显示时设环境变量 PENGMAI_PET_ON_STARTUP=1。
+            if std::env::var("PENGMAI_PET_ON_STARTUP").ok().as_deref() == Some("1") {
+                let _ = create_pet_window(app.handle(), &frontend_url);
+            }
 
             Ok(())
         })
