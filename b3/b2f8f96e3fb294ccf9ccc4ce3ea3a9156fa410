@@ -1,0 +1,26 @@
+src-tauri/src/lib.rs
+  s_610857df35ea9c::t_27c03446b80c07 4
+  s_610857df35ea9c::t_67813075a03a6a 494-498,501-502,563,568-569,577,580,582,584-585
+  s_610857df35ea9c::t_3b1b60641300fd 576,578
+  s_610857df35ea9c::t_ccd6950e73503c 485-493,499-500,507-510,521-523,526,536-562,564-567,570-575,579,581,583,586-590
+src-tauri/Cargo.toml
+  s_610857df35ea9c::t_b017e1d7aafba6 3
+src-tauri/tauri.conf.json
+  s_610857df35ea9c::t_4fc6bfd72e3e21 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b3b2f8f96e3fb294ccf9ccc4ce3ea3a9156fa410",
+  "prompts": {},
+  "sessions": {
+    "s_610857df35ea9c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f522edaa-fb3c-467c-b835-c0af2c01568f",
+        "model": "deepseek-v4-1-flash-260910"
+      },
+      "human_author": "qiuchaoyun <qiuchaoyun@yaxon.com>"
+    }
+  }
+}
