@@ -1,6 +1,7 @@
 #[allow(unused_imports)]
 use tauri::{
     Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WindowEvent,
+    image::Image,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
@@ -481,16 +482,32 @@ fn get_app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
-/// 设置任务栏图标提醒：任务栏图标闪烁 + 平台提示文字（待处理数量）。
+/// 托盘闪烁的定时器句柄 + 两种图标（原图 / 高亮图）。
+/// 用 OnceLock 存：`set_taskbar_badge` 可能被反复调用，闪烁线程只能有一条。
+static TRAY_FLASH: OnceLock<Mutex<Option<TrayFlashState>>> = OnceLock::new();
+
+struct TrayFlashState {
+    /// 停止标志：置 true 后闪烁线程下一轮退出
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// 生成一张与原图同尺寸的**全透明**图标（alpha=0）。
+/// 闪烁时与原图交替，视觉上就是图标「亮一下、灭一下」，
+/// 跟微信最小化到托盘收到消息时那样。
+fn blank_icon(width: u32, height: u32) -> Vec<u8> {
+    vec![0u8; (width as usize) * (height as usize) * 4]
+}
+
+/// 设置托盘/任务栏提醒：**托盘图标闪烁（原图 ↔ 透明，一亮一灭）** +
+/// 任务栏按钮闪烁 + 悬停提示文字（待处理数量）。
 ///
 /// 前端只在「拼版岗位 / 管理员」这两个岗位上调（且数量变化时才调），
 /// 其它岗位永不调用，所以不会出现「所有岗位的 exe 都闪」。
 ///
-/// - `count > 0`：主窗口请求用户注意（Windows 上 = 闪烁窗口 + 任务栏按钮，直到
-///   用户点开窗口；QQ 消息那种效果），并把托盘 tooltip 设成 `msg`
-///   （如「芃麦印刷 · 3 个待拼版」）——鼠标悬停 exe 图标就能看到多少单待处理。
-///   窗口缩到托盘、没有任务栏按钮时，tooltip 依然在，提醒不会丢。
-/// - `count == 0`：停止提醒（还原到默认），tooltip 也还原。
+/// - `count > 0`：托盘图标开始一闪一闪（像微信最小化后收到消息那样），同时主窗口
+///   请求用户注意（Windows 上 = 闪任务栏按钮，直到点开窗口），tooltip 设成 `msg`
+///   （如「芃麦印刷 · 3 个待拼版」）。
+/// - `count == 0`：停止闪烁、图标还原、移除 attention、tooltip 还原。
 #[tauri::command]
 fn set_taskbar_badge(
     app: tauri::AppHandle,
@@ -501,22 +518,75 @@ fn set_taskbar_badge(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "芃麦印刷".to_string());
 
-    // 托盘 tooltip：窗口缩到托盘时没任务栏按钮，靠它提示数量。
-    // 托盘是不是真的带 id（TrayIconBuilder 没显式设 id）不影响 —— 取不到就跳过，
-    // 任务栏闪烁仍照常做。
-    if let Some(tray) = app.tray_by_id("main") {
-        let _ = tray.set_tooltip(Some(&tray_msg));
+    let tray = app.tray_by_id("main");
+    if let Some(t) = tray.as_ref() {
+        let _ = t.set_tooltip(Some(&tray_msg));
     }
 
+    // 主窗口用户注意（Windows 下闪任务栏按钮到窗口获得焦点）。
     if let Some(win) = app.get_webview_window("main") {
         let attention = if count > 0 {
             Some(tauri::UserAttentionType::Critical)
         } else {
             None
         };
-        // 请求用户注意（Windows 下一直闪到窗口获得焦点）。
         let _ = win.request_user_attention(attention);
     }
+
+    let slot = TRAY_FLASH.get_or_init(|| Mutex::new(None));
+
+    let Some(tray) = tray else {
+        // 没有托盘图标（理论上不会）：至少把旧的闪烁线程停掉
+        if let Ok(mut guard) = slot.lock() {
+            if let Some(state) = guard.take() {
+                state.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        return Ok(());
+    };
+
+    // 先停掉正在跑的闪烁线程
+    if let Ok(mut guard) = slot.lock() {
+        if let Some(state) = guard.take() {
+            state.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    if count <= 0 {
+        // 停闪 + 图标还原
+        if let Some(icon) = app.default_window_icon().cloned() {
+            let _ = tray.set_icon(Some(icon));
+        }
+        return Ok(());
+    }
+
+    // count > 0：启动闪烁。原图 ↔ 全透明交替（一亮一灭）。
+    let Some(base) = app.default_window_icon().cloned() else {
+        return Ok(());
+    };
+    let (w, h) = (base.width(), base.height());
+    let base_img: Image<'static> = Image::new_owned(base.rgba().to_vec(), w, h);
+    let blank_img: Image<'static> = Image::new_owned(blank_icon(w, h), w, h);
+
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_thread = stop.clone();
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(TrayFlashState { stop: stop.clone() });
+    }
+    // 用普通线程跑闪烁循环：TrayIcon 的方法内部派发到主线程，本身与调用线程无关，
+    // 所以不需要 async 运行时；500ms 一跳，原图 ↔ 透明交替（跟微信闪烁节奏接近）。
+    std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+        let mut on = true;
+        while !stop_thread.load(Ordering::SeqCst) {
+            let icon = if on { base_img.clone() } else { blank_img.clone() };
+            let _ = tray.set_icon(Some(icon));
+            on = !on;
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        // 退出前还原成原图
+        let _ = tray.set_icon(Some(base_img));
+    });
 
     Ok(())
 }
