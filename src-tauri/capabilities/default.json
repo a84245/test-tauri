@@ -25,6 +25,7 @@
     "allow-notify-popup-action",
     "allow-save-bytes",
     "allow-save-to-desktop",
+    "allow-set-taskbar-badge",
     "core:window:allow-start-dragging",
     "core:window:allow-set-size",
     "core:window:allow-set-position",

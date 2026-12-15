@@ -481,6 +481,46 @@ fn get_app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// 设置任务栏图标提醒：任务栏图标闪烁 + 平台提示文字（待处理数量）。
+///
+/// 前端只在「拼版岗位 / 管理员」这两个岗位上调（且数量变化时才调），
+/// 其它岗位永不调用，所以不会出现「所有岗位的 exe 都闪」。
+///
+/// - `count > 0`：主窗口请求用户注意（Windows 上 = 闪烁窗口 + 任务栏按钮，直到
+///   用户点开窗口；QQ 消息那种效果），并把托盘 tooltip 设成 `msg`
+///   （如「芃麦印刷 · 3 个待拼版」）——鼠标悬停 exe 图标就能看到多少单待处理。
+///   窗口缩到托盘、没有任务栏按钮时，tooltip 依然在，提醒不会丢。
+/// - `count == 0`：停止提醒（还原到默认），tooltip 也还原。
+#[tauri::command]
+fn set_taskbar_badge(
+    app: tauri::AppHandle,
+    count: i64,
+    msg: Option<String>,
+) -> Result<(), String> {
+    let tray_msg = msg
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "芃麦印刷".to_string());
+
+    // 托盘 tooltip：窗口缩到托盘时没任务栏按钮，靠它提示数量。
+    // 托盘是不是真的带 id（TrayIconBuilder 没显式设 id）不影响 —— 取不到就跳过，
+    // 任务栏闪烁仍照常做。
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_tooltip(Some(&tray_msg));
+    }
+
+    if let Some(win) = app.get_webview_window("main") {
+        let attention = if count > 0 {
+            Some(tauri::UserAttentionType::Critical)
+        } else {
+            None
+        };
+        // 请求用户注意（Windows 下一直闪到窗口获得焦点）。
+        let _ = win.request_user_attention(attention);
+    }
+
+    Ok(())
+}
+
 /// 返回鼠标在屏幕上的物理坐标（Windows）。
 ///
 /// 桌宠用它判断「鼠标离我近不近」：靠近就把眼睛和头转过去看鼠标，
@@ -1024,7 +1064,8 @@ pub fn run() {
             notify_popup_hide,
             notify_popup_action,
             save_bytes,
-            save_to_desktop
+            save_to_desktop,
+            set_taskbar_badge
         ])
         .on_window_event(|window, event| {
             // 拦截主窗口关闭：弹原生对话框，询问「后台挂起」或「退出程序」
@@ -1180,7 +1221,8 @@ pub fn run() {
             let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_i, &pet_i, &update_i, &quit_i])?;
 
-            let _tray = TrayIconBuilder::new()
+            // 显式给 id：set_taskbar_badge 用 tray_by_id("main") 改 tooltip 显示待处理数量
+            let _tray = TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("芃麦印刷")
                 .menu(&menu)

@@ -20,6 +20,8 @@ fn main() {
                 //   ① 这里 build.rs 的 commands 清单 —— 生成 allow-<cmd> 权限
                 //   ② capabilities/default.json 的 permissions —— 把权限授给窗口
                 "save_bytes",
+                // 任务栏图标提醒：拼版岗位/管理员有单待处理时闪任务栏 + 悬停显示数量
+                "set_taskbar_badge",
             ]),
         ),
     )
